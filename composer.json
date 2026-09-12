@@ -1,0 +1,30 @@
+{
+    "name": "ecomdev/webhook-idempotency",
+    "description": "At-most-once processing of provider webhooks: claim, replay, take over stale work. Zero dependencies, PDO storage for MySQL and SQLite.",
+    "keywords": ["webhook", "idempotency", "payments", "deduplication", "pdo", "mysql", "sqlite", "at-most-once"],
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Shokhrukh Ruziev",
+            "email": "info@ecomdev.uz",
+            "homepage": "https://ecomdev.uz"
+        }
+    ],
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ecomdev\WebhookIdempotency\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "php tests/run.php"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
