@@ -8,9 +8,10 @@
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
 [![Tests](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml/badge.svg)](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml)
 
-![Dependencies](https://img.shields.io/badge/dependencies-0-6366f1?style=flat-square)
+![Dependencies](https://img.shields.io/badge/runtime_dependencies-0-6366f1?style=flat-square)
+![PHPStan](https://img.shields.io/badge/PHPStan-level_8-4F46E5?style=flat-square)
 ![Storage](https://img.shields.io/badge/storage-MySQL_·_SQLite-4479A1?style=flat-square)
-![Checks](https://img.shields.io/badge/test_checks-68-8b5cf6?style=flat-square)
+![Tests](https://img.shields.io/badge/PHPUnit_%2B_standalone-passing-8b5cf6?style=flat-square)
 
 [🇷🇺 Версия на русском](README.ru.md)
 
@@ -217,21 +218,30 @@ Indexes: `UNIQUE (provider, external_id)`, `(status, claimed_at)`, `(finished_at
 ## 📦 Installation
 
 ```bash
+composer require ecomdev/webhook-idempotency
+```
+
+Or via VCS repository before Packagist indexing:
+
+```bash
 composer config repositories.webhook-idempotency vcs https://github.com/Shohruh1997/webhook-idempotency-php
 composer require ecomdev/webhook-idempotency:dev-main
 ```
 
-Requires PHP 8.1+, `ext-pdo`, `ext-json`. Zero third-party dependencies.
+Requires PHP 8.1+, `ext-pdo`, `ext-json`. Zero runtime third-party dependencies.
 
 ---
 
-## 🧪 Tests
+## 🧪 Tests & Static Analysis
 
 ```bash
-php tests/run.php
+composer install
+composer test          # PHPUnit suite
+composer analyse       # PHPStan level 8
+php tests/run.php      # standalone zero-dependency suite (68 assertions)
 ```
 
-No `composer install` needed: zero runtime and dev dependencies. 68 checks, each scenario runs **twice** — against `InMemoryStore` and against real SQLite via PDO, including the exact `UNIQUE` constraint violation at the core of the design.
+Every behavioral scenario runs **twice** — against `InMemoryStore` and against real SQLite via PDO, including the exact `UNIQUE` constraint violation at the core of the design.
 
 GitHub Actions CI tests across PHP 8.1 · 8.2 · 8.3 · 8.4.
 

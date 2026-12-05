@@ -25,10 +25,23 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: pdo, pdo_sqlite, mbstring, json
+          tools: composer:v2
           coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Lint every source file
         run: find src tests examples -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Run the test suite
+      - name: Run PHPStan (level 8)
+        run: vendor/bin/phpstan analyse
+
+      - name: Run PHPUnit test suite
+        run: vendor/bin/phpunit
+
+      - name: Run standalone zero-dependency test suite
         run: php tests/run.php
