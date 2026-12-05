@@ -61,8 +61,8 @@ final class InMemoryStore implements ReceiptStore
             $key,
             ReceiptStatus::Completed,
             $response,
-            $current?->attempts ?? 1,
-            $current?->claimedAt ?? $now,
+            $current->attempts ?? 1,
+            $current->claimedAt ?? $now,
             $now
         );
     }
@@ -76,8 +76,8 @@ final class InMemoryStore implements ReceiptStore
             $key,
             ReceiptStatus::Failed,
             null,
-            $current?->attempts ?? 1,
-            $current?->claimedAt ?? $now,
+            $current->attempts ?? 1,
+            $current->claimedAt ?? $now,
             $now,
             $error
         );
