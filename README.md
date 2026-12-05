@@ -2,37 +2,35 @@
 
 # 🔁 webhook-idempotency
 
-**Обработчик вебхука выполняется ровно один раз — сколько бы раз провайдер его ни прислал**
+**At-most-once webhook execution — no matter how many times the provider retries delivery**
 
 [![PHP](https://img.shields.io/badge/PHP-8.1_→_8.4-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
 [![Tests](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml/badge.svg)](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml)
 
-![Зависимости](https://img.shields.io/badge/зависимостей-0-6366f1?style=flat-square)
-![Хранилище](https://img.shields.io/badge/хранилище-MySQL_·_SQLite-4479A1?style=flat-square)
-![Проверок](https://img.shields.io/badge/проверок_в_тестах-68-8b5cf6?style=flat-square)
+![Dependencies](https://img.shields.io/badge/dependencies-0-6366f1?style=flat-square)
+![Storage](https://img.shields.io/badge/storage-MySQL_·_SQLite-4479A1?style=flat-square)
+![Checks](https://img.shields.io/badge/test_checks-68-8b5cf6?style=flat-square)
+
+[🇷🇺 Версия на русском](README.ru.md)
 
 </div>
 
 ---
 
-## 💥 Что ломается без этого
+## 💥 What Breaks Without It
 
-Провайдер повторит доставку, если не получил ответ вовремя. Моргнула сеть,
-перезапустился сервер, обработчик отработал 31 секунду вместо 30 — событие
-придёт ещё раз. И ещё раз.
+A webhook provider retries delivery whenever it does not receive an acknowledgement in time. Network hiccups, container restarts, or a handler taking 31 seconds instead of 30 — the same event arrives again. And again.
 
-Без защиты это **двойное начисление**: оплаченный дважды месяц в учебном
-центре, два заказа в магазине, расхождение в кассе, которое потом разбирают
-вручную по выписке.
+Without idempotency protection, this causes **double crediting**: a subscription paid twice, duplicate orders, and ledger mismatches that end up being reconciled manually against bank statements.
 
-> Провайдер решает, **сколько раз доставить** событие.
-> Вы решаете, **сколько раз оно изменит ваши данные**.
-> Это два разных числа, и библиотека нужна ровно для того, чтобы они не совпали.
+> The provider decides **how many times to deliver** an event.
+> You decide **how many times it mutates your data**.
+> Those are two different numbers, and this library exists to keep them separate.
 
 ---
 
-## ⚡ Как это выглядит в коде
+## ⚡ Quick Example
 
 ```php
 use Ecomdev\WebhookIdempotency\IdempotencyGuard;
@@ -44,7 +42,7 @@ $guard = new IdempotencyGuard(new PdoStore($pdo));
 $outcome = $guard->run(
     new RequestKey('payme', $payload['params']['id']),
     function () use ($pdo, $payload): string {
-        // Всё, что меняет данные, живёт внутри замыкания.
+        // Everything that mutates state lives inside this closure.
         markOrderPaid($pdo, $payload['params']['account']['order_id']);
 
         return json_encode(['result' => ['state' => 2]]);
@@ -52,100 +50,93 @@ $outcome = $guard->run(
 );
 
 http_response_code(200);
-echo $outcome->response;   // при повторе — тот же ответ, обработчик не запускался
+echo $outcome->response;   // on duplicate delivery: exact saved response, closure did not run
 ```
 
-Полный пример эндпоинта с проверкой подписи и транзакцией —
+See a complete endpoint example with signature verification and a DB transaction in
 [`examples/payment-webhook.php`](examples/payment-webhook.php).
 
 ---
 
-## 🔄 Жизненный цикл квитанции
+## 🔄 Receipt Lifecycle
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'fontFamily':'ui-sans-serif,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif','fontSize':'15px','textColor':'#1e1b4b','lineColor':'#4338ca','primaryColor':'#e0e7ff','primaryTextColor':'#1e1b4b','primaryBorderColor':'#4338ca','secondaryColor':'#ede9fe','tertiaryColor':'#f5f3ff','mainBkg':'#c7d2fe','nodeBorder':'#4338ca','nodeTextColor':'#1e1b4b','edgeLabelBackground':'#e0e7ff','attributeBackgroundColorOdd':'#eef2ff','attributeBackgroundColorEven':'#e0e7ff','noteBkgColor':'#fef3c7','noteTextColor':'#1a1a1a','noteBorderColor':'#b45309','clusterBkg':'#f5f3ff','clusterBorder':'#4338ca','labelBoxBkgColor':'#e0e7ff','labelBoxBorderColor':'#4338ca','labelTextColor':'#1e1b4b','actorBkg':'#c7d2fe','actorBorder':'#4338ca','actorTextColor':'#1e1b4b','actorLineColor':'#4338ca','signalColor':'#4338ca','signalTextColor':'#1e1b4b','sequenceNumberColor':'#ffffff','activationBkgColor':'#ddd6fe','activationBorderColor':'#4338ca','transitionColor':'#4338ca','transitionLabelColor':'#1e1b4b','stateBkg':'#c7d2fe','stateLabelColor':'#1e1b4b','altBackground':'#f5f3ff','compositeBackground':'#f5f3ff','compositeBorder':'#4338ca','compositeTitleBackground':'#e0e7ff','specialStateColor':'#4338ca','innerEndBackground':'#4338ca'}}}%%
 stateDiagram-v2
-    [*] --> processing: INSERT прошёл, доставка захвачена
-    processing --> completed: обработчик вернул результат
-    processing --> failed: обработчик бросил исключение
-    failed --> processing: следующая доставка пробует снова
-    processing --> processing: захват протух, воркер умер
-    completed --> [*]: повтор получает сохранённый ответ
+    [*] --> processing: INSERT succeeded, delivery claimed
+    processing --> completed: handler returned response
+    processing --> failed: handler threw exception
+    failed --> processing: next retry attempts again
+    processing --> processing: claim expired, worker crashed
+    completed --> [*]: duplicate receives stored response
 
     note right of completed
-        Из completed выхода назад нет.
-        Опоздавший вебхук не откатит
-        уже подтверждённый платёж.
+        No transition exits completed.
+        A delayed webhook cannot roll back
+        an already confirmed payment.
     end note
 ```
 
-Состояние движется только вперёд. Переход `completed → processing` невозможен
-ни при каких входящих данных — это правило проще всего нарушить тем, что
-обработчик просто присваивает пришедший статус.
+State only moves forward. A `completed → processing` transition is impossible regardless of incoming payload — the easiest mistake to avoid when handlers blindly overwrite statuses.
 
 ---
 
-## 🧩 Что происходит при повторной доставке
+## 🧩 How Duplicate Delivery Is Handled
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'fontFamily':'ui-sans-serif,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif','fontSize':'15px','textColor':'#1e1b4b','lineColor':'#4338ca','primaryColor':'#e0e7ff','primaryTextColor':'#1e1b4b','primaryBorderColor':'#4338ca','secondaryColor':'#ede9fe','tertiaryColor':'#f5f3ff','mainBkg':'#c7d2fe','nodeBorder':'#4338ca','nodeTextColor':'#1e1b4b','edgeLabelBackground':'#e0e7ff','attributeBackgroundColorOdd':'#eef2ff','attributeBackgroundColorEven':'#e0e7ff','noteBkgColor':'#fef3c7','noteTextColor':'#1a1a1a','noteBorderColor':'#b45309','clusterBkg':'#f5f3ff','clusterBorder':'#4338ca','labelBoxBkgColor':'#e0e7ff','labelBoxBorderColor':'#4338ca','labelTextColor':'#1e1b4b','actorBkg':'#c7d2fe','actorBorder':'#4338ca','actorTextColor':'#1e1b4b','actorLineColor':'#4338ca','signalColor':'#4338ca','signalTextColor':'#1e1b4b','sequenceNumberColor':'#ffffff','activationBkgColor':'#ddd6fe','activationBorderColor':'#4338ca','transitionColor':'#4338ca','transitionLabelColor':'#1e1b4b','stateBkg':'#c7d2fe','stateLabelColor':'#1e1b4b','altBackground':'#f5f3ff','compositeBackground':'#f5f3ff','compositeBorder':'#4338ca','compositeTitleBackground':'#e0e7ff','specialStateColor':'#4338ca','innerEndBackground':'#4338ca'}}}%%
 sequenceDiagram
     autonumber
-    participant P as Провайдер
+    participant P as Provider
     participant G as IdempotencyGuard
-    participant DB as Таблица квитанций
-    participant H as Ваш обработчик
+    participant DB as Receipts Table
+    participant H as Your Handler
 
     P->>G: callback (id = A)
     G->>DB: INSERT (provider, A)
-    DB-->>G: вставлено
-    G->>H: выполнить
-    H-->>G: ответ
-    G->>DB: status = completed, сохранить ответ
+    DB-->>G: inserted
+    G->>H: execute
+    H-->>G: response
+    G->>DB: status = completed, save response
     G-->>P: 200 OK
 
-    Note over P,G: ответ потерялся в сети
+    Note over P,G: response lost in transit
 
-    P->>G: тот же callback (id = A)
+    P->>G: retry callback (id = A)
     G->>DB: INSERT (provider, A)
-    DB-->>G: нарушение UNIQUE
-    G->>DB: SELECT квитанцию
-    DB-->>G: completed + сохранённый ответ
-    G-->>P: 200 OK, обработчик не запускался
+    DB-->>G: UNIQUE constraint violation
+    G->>DB: SELECT receipt
+    DB-->>G: completed + stored response
+    G-->>P: 200 OK, handler skipped
 ```
 
-**Вторую вставку отклоняет база, а не код.** Проверка «сначала SELECT, потом
-INSERT если нет» проигрывает гонку: две доставки, пришедшие в одну
-миллисекунду, обе проходят такую проверку и обе начинают работу.
+**The database rejects the second insert, not application code.** A naive *"SELECT first, then INSERT if missing"* check loses race conditions: two concurrent deliveries arriving within the same millisecond both pass `SELECT` and both execute.
 
 ---
 
-## 📐 Три правила, на которых всё держится
+## 📐 Three Core Principles
 
 <table>
 <tr>
 <td width="33%" valign="top">
 
-### 1️⃣ Уникальность в схеме
+### 1️⃣ Schema-Level Uniqueness
 
-`UNIQUE (provider, external_id)` — на уровне таблицы, не в коде. Код проверит и
-проиграет гонку, индекс не проиграет никогда.
-
-</td>
-<td width="33%" valign="top">
-
-### 2️⃣ Идентификатор — от провайдера
-
-Транзакция, update_id, event_id. Сгенерированный локально id разный на каждой
-доставке, и каждый повтор выглядит новым событием.
+`UNIQUE (provider, external_id)` enforced by the database table, not in PHP. Application-level checks lose race conditions; a unique index never does.
 
 </td>
 <td width="33%" valign="top">
 
-### 3️⃣ Повтор отвечает 200
+### 2️⃣ Provider-Supplied Key
 
-Ответить ошибкой — значит заставить провайдера слать снова и снова, пока он не
-упрётся в лимит и не пометит платёж проблемным.
+Use transaction ID, `update_id`, or `event_id`. Locally generated IDs change on every delivery, making retries look like brand-new events.
+
+</td>
+<td width="33%" valign="top">
+
+### 3️⃣ Replay 200 on Duplicates
+
+Returning an error on a duplicate forces the provider to keep retrying until it hits its limit and flags the payment as failed.
 
 </td>
 </tr>
@@ -153,139 +144,125 @@ INSERT если нет» проигрывает гонку: две достав�
 
 ---
 
-## 🚧 Что делает обработчик, который не дожил до конца
+## 🚧 Handling Crashed Workers (Stale Claim Takeover)
 
-Воркера убил деплой, контейнер заменили, процесс упал. Квитанция осталась в
-`processing`, и без отдельного правила это событие заблокировано навсегда.
+If a worker is killed during deployment or crashes mid-request, the receipt stays in `processing` — without a takeover rule, that event would stay locked forever.
 
 ```php
-// Захват считается протухшим через 300 секунд по умолчанию.
+// Claims are considered stale after 300 seconds by default.
 $guard = new IdempotencyGuard($store, new SystemClock(), staleAfterSeconds: 600);
 ```
 
-Порог ставится **выше самого медленного реального прогона**, а не выше
-среднего: слишком низкий — два воркера делают одну работу, слишком высокий —
-упавшая доставка столько же ждёт повтора.
+Set the threshold **above your slowest real run**, not above the average: too low and two workers run the same job; too high and a crashed delivery waits unnecessarily long for retry takeover.
 
-Пока захват свежий, второй воркер получает `RequestInProgress`. Это **не** повод
-ответить 200: данные ещё не записаны, и 200 сказал бы провайдеру, что всё
-готово. Отвечайте 409 или 503 — провайдер вернётся.
+While a claim is still fresh, a concurrent worker receives `RequestInProgress`. Do **not** respond with `200` in that case: changes are not committed yet, and `200` would tell the provider delivery succeeded. Return `409` or `503` so the provider retries later.
 
 ---
 
 ## 📚 API
 
-| Класс | Зачем |
+| Class | Purpose |
 |---|---|
-| `IdempotencyGuard` | `run(RequestKey, callable)` — весь сценарий: захват, выполнение, сохранение, повтор |
-| `RequestKey` | Личность доставки: провайдер + идентификатор от провайдера. Валидирует длину под индекс |
-| `Outcome` | `->response`, `->isReplay`, `->attempts` — что вернуть провайдеру и что записать в лог |
-| `Receipt` | Состояние доставки в хранилище, включая число попыток и текст ошибки |
-| `PdoStore` | Квитанции в таблице MySQL или SQLite |
-| `InMemoryStore` | Для тестов и однопроцессного воркера — **не для php-fpm** |
-| `Schema` | DDL таблицы под нужный драйвер |
-| `RequestInProgress` | Доставку держит другой воркер |
+| `IdempotencyGuard` | `run(RequestKey, callable)` — full flow: claim, execute, persist, replay |
+| `RequestKey` | Delivery identity: provider + provider ID. Validates index length bounds |
+| `Outcome` | `->response`, `->isReplay`, `->attempts` — what to return and log |
+| `Receipt` | Persisted delivery state, including attempt count and error message |
+| `PdoStore` | MySQL and SQLite storage over PDO |
+| `InMemoryStore` | For unit tests and single-process workers — **not for php-fpm** |
+| `Schema` | Table DDL generator for MySQL / SQLite |
+| `RequestInProgress` | Thrown when another worker holds an active claim |
 
 <details>
-<summary><b>Остальные методы гвардиана</b></summary>
+<summary><b>Additional Guard Methods</b></summary>
 
 <br>
 
 ```php
-// Уже обработано? Без захвата — для дашборда и логов, не вместо run().
+// Check without claiming — for dashboards/logging, not instead of run().
 $guard->alreadyHandled($key);
 
-// Уборка: удалить завершённые квитанции старше срока хранения.
+// Cleanup: remove completed receipts older than retention period.
 $guard->purge(retentionDays: 30);
 ```
 
-Срок хранения держите **длиннее графика повторов провайдера**. Удалите
-квитанцию, пока провайдер ещё может переслать событие, — и пересылка будет
-выглядеть новой. Сутки мало, месяц для платежей безопасно.
+Keep retention **longer than your provider's retry window**. Purging a receipt while the provider can still retry makes the next retry look like a new event.
 
 </details>
 
 ---
 
-## 🗄️ Таблица
+## 🗄️ Schema
 
 ```php
 use Ecomdev\WebhookIdempotency\Store\Schema;
 
-Schema::createTable($pdo);              // быстрый старт
-Schema::statements('mysql');            // или готовый DDL в вашу миграцию
+Schema::createTable($pdo);              // quick setup
+Schema::statements('mysql');            // or export DDL into your migration
 ```
 
-| Поле | Тип | Смысл |
+| Column | Type | Meaning |
 |---|---|---|
-| `provider` | `VARCHAR(160)` | Часть составного ключа: один и тот же id у Payme и Click — разные события |
-| `external_id` | `VARCHAR(160)` | Идентификатор доставки, присланный провайдером |
+| `provider` | `VARCHAR(160)` | Part of composite key: identical IDs from Payme and Click are distinct events |
+| `external_id` | `VARCHAR(160)` | Delivery identifier supplied by the provider |
 | `status` | `VARCHAR(16)` | `processing` · `completed` · `failed` |
-| `response` | `MEDIUMTEXT` | Тело ответа, которое проиграется повтору дословно |
-| `attempts` | `INT` | Заодно оптимистическая блокировка при перехвате протухшего захвата |
-| `claimed_at` | `DATETIME` | От него считается протухание |
-| `finished_at` | `DATETIME` | По нему работает уборка |
+| `response` | `MEDIUMTEXT` | Exact response body replayed verbatim on duplicates |
+| `attempts` | `INT` | Also acts as optimistic lock during stale claim takeover |
+| `claimed_at` | `DATETIME` | Timestamp used for stale claim detection |
+| `finished_at` | `DATETIME` | Timestamp used for retention purge |
 
-Индексы: `UNIQUE (provider, external_id)`, `(status, claimed_at)`, `(finished_at)`.
+Indexes: `UNIQUE (provider, external_id)`, `(status, claimed_at)`, `(finished_at)`.
 
 ---
 
-## 📦 Установка
+## 📦 Installation
 
 ```bash
 composer config repositories.webhook-idempotency vcs https://github.com/Shohruh1997/webhook-idempotency-php
 composer require ecomdev/webhook-idempotency:dev-main
 ```
 
-Требуется PHP 8.1+, `ext-pdo`, `ext-json`. Сторонних пакетов нет — ни одного.
+Requires PHP 8.1+, `ext-pdo`, `ext-json`. Zero third-party dependencies.
 
 ---
 
-## 🧪 Тесты
+## 🧪 Tests
 
 ```bash
 php tests/run.php
 ```
 
-Без `composer install`: у библиотеки нет зависимостей, поэтому и у тестов их
-нет. 68 проверок, каждый сценарий прогоняется **дважды** — против
-`InMemoryStore` и против реального SQLite через PDO, включая то самое нарушение
-`UNIQUE`, на котором держится вся конструкция.
+No `composer install` needed: zero runtime and dev dependencies. 68 checks, each scenario runs **twice** — against `InMemoryStore` and against real SQLite via PDO, including the exact `UNIQUE` constraint violation at the core of the design.
 
-CI гоняет матрицу PHP 8.1 · 8.2 · 8.3 · 8.4.
+GitHub Actions CI tests across PHP 8.1 · 8.2 · 8.3 · 8.4.
 
 ---
 
-## 🚫 Чего библиотека не делает
+## 🚫 Out of Scope (By Design)
 
-Честная граница важнее длинного списка возможностей:
+Clear boundaries matter more than feature bloat:
 
-- **Не проверяет подпись.** У каждого провайдера своя схема; проверка должна
-  идти **до** разбора тела запроса и не зависит от идемпотентности.
-- **Не управляет вашей транзакцией.** Захват намеренно живёт вне неё: он должен
-  стать виден другим соединениям сразу, иначе второй воркер его не заметит.
-- **Не разбирает payload и не знает про заказы.** Что делать с событием — ваша
-  бизнес-логика, библиотека решает только «делать ли вообще».
-- **Не очередь.** Если обработка долгая, внутри замыкания ставьте задачу в
-  очередь, а не тяните вебхук.
+- **No signature verification.** Each provider has its own scheme; verification must run **before** parsing payloads and is independent of idempotency.
+- **Does not manage your business transaction.** The claim deliberately lives outside your DB transaction so other connections see it immediately.
+- **Does not parse payloads or know about orders.** Business logic stays in your closure; this library only answers *"should it run?"*.
+- **Not a queue.** If processing is slow, dispatch a queued job inside the closure instead of blocking the webhook HTTP request.
 
 ---
 
-## 🔗 Разборы по теме
+## 🔗 Related Notes
 
-- [payment-integration-notes](https://github.com/Shohruh1997/payment-integration-notes) — Payme, Click, Uzum: состояния платежа, подпись, сверка
-- [db-schema-notes](https://github.com/Shohruh1997/db-schema-notes) — схемы БД продакшен-систем, включая таблицы транзакций
-- [telegram-bot-architecture-notes](https://github.com/Shohruh1997/telegram-bot-architecture-notes) — та же задача для апдейтов Telegram
+- [payment-integration-notes](https://github.com/Shohruh1997/payment-integration-notes) — Payme, Click, Uzum: payment states, signatures, reconciliation
+- [db-schema-notes](https://github.com/Shohruh1997/db-schema-notes) — Production DB schemas including transaction tables
+- [telegram-bot-architecture-notes](https://github.com/Shohruh1997/telegram-bot-architecture-notes) — Duplicate update handling for Telegram bots
 
 ---
 
 <div align="center">
 
-**Шохрух Рузиев** · backend-разработчик, Ташкент
+**Shokhrukh Ruziev** · Backend Developer, Tashkent
 
-[![Сайт](https://img.shields.io/badge/ecomdev.uz-6366f1?style=for-the-badge&logo=googlechrome&logoColor=white)](https://ecomdev.uz)
-[![Telegram](https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/EcomDev_uz)
+[![Website](https://img.shields.io/badge/ecomdev.uz-6366f1?style=for-the-badge&logo=googlechrome&logoColor=white)](https://ecomdev.uz)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/shokhrukh-ruziev-939714196)
 
-MIT · берите и используйте
+MIT License
 
 </div>
