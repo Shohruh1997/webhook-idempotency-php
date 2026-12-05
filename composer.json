@@ -1,5 +1,5 @@
 {
-    "name": "ecomdev/webhook-idempotency",
+    "name": "ecomdev-uz/webhook-idempotency",
     "description": "At-most-once processing of provider webhooks: claim, replay, take over stale work. Zero dependencies, PDO storage for MySQL and SQLite.",
     "keywords": ["webhook", "idempotency", "payments", "deduplication", "pdo", "mysql", "sqlite", "at-most-once"],
     "type": "library",

@@ -218,14 +218,14 @@ Indexes: `UNIQUE (provider, external_id)`, `(status, claimed_at)`, `(finished_at
 ## 📦 Installation
 
 ```bash
-composer require ecomdev/webhook-idempotency
+composer require ecomdev-uz/webhook-idempotency
 ```
 
 Or via VCS repository before Packagist indexing:
 
 ```bash
 composer config repositories.webhook-idempotency vcs https://github.com/Shohruh1997/webhook-idempotency-php
-composer require ecomdev/webhook-idempotency:dev-main
+composer require ecomdev-uz/webhook-idempotency:dev-main
 ```
 
 Requires PHP 8.1+, `ext-pdo`, `ext-json`. Zero runtime third-party dependencies.

@@ -234,7 +234,7 @@ Schema::statements('mysql');            // или готовый DDL в вашу
 
 ```bash
 composer config repositories.webhook-idempotency vcs https://github.com/Shohruh1997/webhook-idempotency-php
-composer require ecomdev/webhook-idempotency:dev-main
+composer require ecomdev-uz/webhook-idempotency:dev-main
 ```
 
 Требуется PHP 8.1+, `ext-pdo`, `ext-json`. Сторонних пакетов нет — ни одного.
