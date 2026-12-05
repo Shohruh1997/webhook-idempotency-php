@@ -4,6 +4,7 @@
 
 **At-most-once webhook execution — no matter how many times the provider retries delivery**
 
+[![Packagist Version](https://img.shields.io/packagist/v/ecomdev-uz/webhook-idempotency?style=for-the-badge&logo=packagist&logoColor=white)](https://packagist.org/packages/ecomdev-uz/webhook-idempotency)
 [![PHP](https://img.shields.io/badge/PHP-8.1_→_8.4-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
 [![Tests](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml/badge.svg)](https://github.com/Shohruh1997/webhook-idempotency-php/actions/workflows/tests.yml)
